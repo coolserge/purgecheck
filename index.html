@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Purge DB Initializer & Test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #status { margin-top: 1rem; padding: .75rem; border: 1px solid #ddd; border-radius: .5rem; }
+    button { margin-top: 1rem; padding: .5rem 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>IndexedDB Setup: purge</h1>
+  <p>This page will create (or open) an IndexedDB database named <code>purge</code> in this origin, insert a test record, and read it back.</p>
+  <button id="initBtn">Initialize & Test Database</button>
+  <div id="status">Idle.</div>
+
+  <script>
+    function log(msg) {
+      console.log(msg);
+      document.getElementById('status').textContent = msg;
+    }
+
+    function initDB() {
+      if (!('indexedDB' in window)) {
+        log("❌ IndexedDB not supported in this browser.");
+        return;
+      }
+
+      let request;
+      try {
+        request = indexedDB.open('purge', 1);
+      } catch (err) {
+        log("❌ Error opening DB: " + err);
+        return;
+      }
+
+      request.onerror = event => {
+        log("❌ Database error: " + event.target.errorCode);
+      };
+
+      request.onupgradeneeded = event => {
+        const db = event.target.result;
+        log("⚙️ Upgrade needed. Creating object store.");
+        if (!db.objectStoreNames.contains('items')) {
+          db.createObjectStore('items', { keyPath: 'id', autoIncrement: true });
+        }
+      };
+
+      request.onsuccess = event => {
+        const db = event.target.result;
+        log("✅ Database 'purge' opened. Running test...");
+
+        // Insert a sample record
+        const tx = db.transaction('items', 'readwrite');
+        const store = tx.objectStore('items');
+        const addReq = store.add({ value: "Hello, purge DB!" });
+
+        addReq.onsuccess = () => {
+          const newId = addReq.result;
+          log("✅ Inserted test record with id " + newId + ". Reading back...");
+
+          const getReq = store.get(newId);
+          getReq.onsuccess = () => {
+            log("✅ Read back record: " + JSON.stringify(getReq.result));
+            db.close();
+          };
+          getReq.onerror = () => {
+            log("❌ Failed to read back record.");
+            db.close();
+          };
+        };
+
+        addReq.onerror = () => {
+          log("❌ Failed to insert test record.");
+          db.close();
+        };
+      };
+    }
+
+    document.getElementById('initBtn').addEventListener('click', initDB);
+  </script>
+</body>
+</html>
